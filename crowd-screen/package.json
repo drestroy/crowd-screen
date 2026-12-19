@@ -1,0 +1,14 @@
+{
+  "name": "crowd-screen-mvp",
+  "version": "1.0.0",
+  "description": "Mini QRT Pad Controller",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "qrcode": "^1.5.4",
+    "socket.io": "^4.7.5"
+  }
+}

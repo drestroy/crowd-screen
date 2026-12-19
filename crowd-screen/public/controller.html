@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Controller - Crowd Screen</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #0f172a; color: #f8fafc; padding: 20px; }
+    .container { max-width: 1000px; margin: 0 auto; display: grid; grid-template-columns: 280px 1fr; gap: 20px; }
+    .card { background: #1e293b; border-radius: 16px; padding: 20px; border: 1px solid #334155; }
+    h1 { margin: 0 0 10px; font-size: 1.3rem; }
+    h2 { margin: 0 0 12px; font-size: 1rem; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.05em; }
+    .qr-box { text-align: center; }
+    .qr-box img { width: 100%; max-width: 220px; border-radius: 12px; background: white; padding: 8px; }
+    .url-text { font-size: 0.85rem; word-break: break-all; color: #38bdf8; margin-top: 8px; }
+    .badge { display: inline-block; background: #10b981; color: #052e16; font-weight: 700; padding: 6px 14px; border-radius: 999px; margin-top: 10px; font-size: 0.9rem; }
+    .pad-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
+    .pad { border: none; border-radius: 14px; padding: 24px 10px; font-weight: 700; font-size: 0.95rem; cursor: pointer; transition: transform 0.08s, filter 0.15s; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.4); }
+    .pad:active { transform: scale(0.94); }
+    .pad:hover { filter: brightness(1.1); }
+    .row { display: flex; gap: 10px; align-items: center; margin-top: 10px; }
+    input[type="text"], input[type="number"] { flex: 1; padding: 12px; border-radius: 10px; border: 1px solid #475569; background: #0f172a; color: white; font-size: 1rem; }
+    .btn { padding: 12px 18px; border-radius: 10px; border: none; background: #3b82f6; color: white; font-weight: 700; cursor: pointer; }
+    .btn-tap { background: #f59e0b; color: #1e1b4b; font-size: 1.1rem; padding: 14px 24px; }
+    @media (max-width: 768px) { .container { grid-template-columns: 1fr; } .pad-grid { grid-template-columns: repeat(2, 1fr); } }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card qr-box">
+      <h1>📱 Join via QR</h1>
+      <img id="qrImg" alt="QR Code" />
+      <div class="url-text" id="clientUrl">Memuat...</div>
+      <div class="badge"><span id="clientCount">0</span> HP Terkoneksi</div>
+      <p style="font-size: 0.8rem; color: #94a3b8; margin-top: 12px;">
+        Scan QR code ini dari HP penonton untuk langsung terhubung.
+      </p>
+    </div>
+
+    <div class="card">
+      <h2>Solid Colors (Tap to Sync)</h2>
+      <div class="pad-grid">
+        <button class="pad" style="background:#ef4444" onclick="send({type:'color', value:'#ef4444'})">Merah</button>
+        <button class="pad" style="background:#3b82f6" onclick="send({type:'color', value:'#3b82f6'})">Biru</button>
+        <button class="pad" style="background:#10b981" onclick="send({type:'color', value:'#10b981'})">Hijau</button>
+        <button class="pad" style="background:#f59e0b" onclick="send({type:'color', value:'#f59e0b'})">Kuning</button>
+        <button class="pad" style="background:#a855f7" onclick="send({type:'color', value:'#a855f7'})">Ungu</button>
+        <button class="pad" style="background:#ec4899" onclick="send({type:'color', value:'#ec4899'})">Pink</button>
+        <button class="pad" style="background:#ffffff; color:#000; text-shadow:none;" onclick="send({type:'color', value:'#ffffff'})">Putih</button>
+        <button class="pad" style="background:#000000; border:1px solid #475569" onclick="send({type:'color', value:'#000000'})">Blackout</button>
+      </div>
+
+      <h2>Special Effects</h2>
+      <div class="pad-grid">
+        <button class="pad" style="background:linear-gradient(90deg, #ff0080, #ff8c00, #40e0d0)" onclick="send({type:'rainbow'})">🌈 Rainbow Wave</button>
+        <button class="pad" style="background:#0ea5e9" onclick="send({type:'countdown', from:3})">⏱️ Countdown 3-2-1</button>
+        <button class="pad" style="background:#6366f1" onclick="send({type:'deviceNumber'})">🔢 Nomor HP</button>
+        <button class="pad" style="background:#e11d48" onclick="send({type:'strobe', bpm: currentBpm})">⚡ Flash / Strobe</button>
+      </div>
+
+      <h2>Tap Tempo (BPM Sync)</h2>
+      <div class="row">
+        <button class="btn btn-tap" onclick="tapTempo()">🥁 TAP TEMPO</button>
+        <input type="number" id="bpmInput" value="120" min="40" max="240" style="max-width: 100px;" />
+        <button class="btn" onclick="startBpmBeat()">Sync Beat</button>
+      </div>
+
+      <h2 style="margin-top: 20px;">Kirim Teks ke Semua Layar</h2>
+      <div class="row">
+        <input type="text" id="textMsg" placeholder="Contoh: MAKE SOME NOISE!" />
+        <button class="btn" onclick="sendText()">Tampilkan</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io({ query: { role: 'controller' } });
+    let currentBpm = 120;
+    let tapTimes = [];
+
+    fetch('/api/info')
+      .then(res => res.json())
+      .then(data => {
+        document.getElementById('qrImg').src = data.qr;
+        document.getElementById('clientUrl').textContent = data.url;
+      });
+
+    socket.on('stats', (data) => {
+      document.getElementById('clientCount').textContent = data.count;
+    });
+
+    function send(payload) { socket.emit('command', payload); }
+
+    function sendText() {
+      const text = document.getElementById('textMsg').value.trim();
+      if (!text) return;
+      send({ type: 'text', value: text });
+    }
+
+    function tapTempo() {
+      const now = Date.now();
+      if (tapTimes.length > 0 && now - tapTimes[tapTimes.length - 1] > 2000) tapTimes = [];
+      tapTimes.push(now);
+      if (tapTimes.length > 4) tapTimes.shift();
+      if (tapTimes.length >= 2) {
+        let sum = 0;
+        for (let i = 1; i < tapTimes.length; i++) sum += tapTimes[i] - tapTimes[i - 1];
+        currentBpm = Math.round(60000 / (sum / (tapTimes.length - 1)));
+        document.getElementById('bpmInput').value = currentBpm;
+      }
+    }
+
+    function startBpmBeat() {
+      currentBpm = parseInt(document.getElementById('bpmInput').value, 10) || 120;
+      send({ type: 'beat', bpm: currentBpm });
+    }
+  </script>
+</body>
+</html>
